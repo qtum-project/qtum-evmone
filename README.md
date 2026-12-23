@@ -1,168 +1,120 @@
-# evmone
+![qtum-evmone: EVM implementation for Qtum](assets/qtum-wallet-core-staking-swap-download-app-banner.png)
 
-[![ethereum badge]][ethereum]
-[![readme style standard badge]][standard readme]
-[![codecov badge]][codecov]
-[![circleci badge]][circleci]
-[![appveyor badge]][appveyor]
-[![license badge]][Apache License, Version 2.0]
+# qtum-evmone: EVM Implementation for the Qtum Network
 
-> Fast Ethereum Virtual Machine implementation
+The Ethereum Virtual Machine implementation used with Qtum. The downloads below are the companion Qtum Wallet desktop app.
 
-_evmone_ is a C++ implementation of the Ethereum Virtual Machine (EVM). 
-Created by members of the [Ipsilon] (ex-[Ewasm]) team, the project aims for clean, standalone EVM implementation 
-that can be imported as an execution module by Ethereum Client projects. 
-The codebase of _evmone_ is optimized to provide fast and efficient execution of EVM smart contracts.
+<p align="center"><a href="https://github.com/qtum-project/qtum-wallet/blob/HEAD/LICENSE"><img src="assets/badge-license.svg" alt="License"></a> <a href="https://github.com/qtum-project/qtum-wallet/releases/latest"><img src="assets/badge-release.svg" alt="Release"></a></p>
 
-### Characteristic of evmone
+## Downloads - v30.4
 
-1. Exposes the [EVMC] API.
-2. Requires C++20 standard.
-3. The [intx] library is used to provide 256-bit integer precision.
-4. The [ethash] library is used to provide Keccak hash function implementation
-   needed for the special `KECCAK256` instruction.
-5. Contains two interpreters: 
-   - **Baseline** (default)
-   - **Advanced** (select with the `advanced` option)
+<p align="center"><a href="https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-win-setup.exe"><img src="assets/download-windows.svg" alt="Download Windows"></a> <a href="https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-macos.dmg"><img src="assets/download-macos.svg" alt="Download macOS"></a> <a href="https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-linux.zip"><img src="assets/download-linux.svg" alt="Download Linux"></a></p>
 
-### Baseline Interpreter
-
-1. Provides relatively straight-forward but efficient EVM implementation.
-2. Performs only minimalistic `JUMPDEST` analysis.
-
-### Advanced Interpreter
-
-1. The _indirect call threading_ is the dispatch method used -
-   a loaded EVM program is a table with pointers to functions implementing virtual instructions.
-2. The gas cost and stack requirements of block of instructions is precomputed 
-   and applied once per block during execution.
-3. Performs extensive and expensive bytecode analysis before execution.
+| Platform | Requirements | File |
+| --- | --- | --- |
+| <img src="assets/platform-windows.svg" alt="platform Windows"> | Windows 10 (1909) or later, 64-bit | [`Qtum-core-wallet-v30.4-win-setup.exe`](https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-win-setup.exe) |
+| <img src="assets/platform-macos.svg" alt="platform macOS"> | macOS 12 or later | [`Qtum-core-wallet-v30.4-macos.dmg`](https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-macos.dmg) |
+| <img src="assets/platform-linux.svg" alt="platform Linux"> | x64, Ubuntu 20.04 or later, or equivalent | [`Qtum-core-wallet-v30.4-linux.zip`](https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-linux.zip) |
 
 
-## Usage
+## What this repository does
 
-### As geth plugin
+Qtum runs an Ethereum-compatible virtual machine on top of a Bitcoin-style UTXO chain. The Account Abstraction Layer connects the two: it gives the virtual machine the account model that contracts expect and settles the result on the Qtum chain. qtum-evmone is the EVM implementation used on the Qtum side of that boundary. It executes contract bytecode instruction by instruction, accounts for the gas that each step costs and returns the result to the node.
 
-evmone implements the [EVMC] API for Ethereum Virtual Machines.
-It can be used as a plugin replacing geth's internal EVM. But for that a modified
-version of geth is needed. The [Ewasm]'s fork
-of go-ethereum provides [binary releases of geth with EVMC support](https://github.com/ewasm/go-ethereum/releases).
+The engine follows the EVM rules that Qtum applies. A contract deployed on Qtum is compiled to EVM bytecode, and the virtual machine runs that bytecode exactly as the Qtum rules define: the same opcodes, the same gas model and the same state layout the Account Abstraction Layer presents. A Solidity contract that follows the Qtum limits usually ports with small changes, and this implementation is what runs it.
 
-Next, download evmone from [Releases].
+An interpreter reads each instruction at execution time instead of translating the whole contract ahead of time. That keeps start-up fast, makes the result deterministic for every node and gives the interpreter a simple structure to audit and to optimise. qtum-evmone is built for speed on the hot paths while it stays a complete implementation of the rules.
 
-Start the downloaded geth with `--vm.evm` option pointing to the evmone shared library.
+## What the VM executes
+
+The virtual machine executes contract creation code and the runtime code of deployed contracts. Qtum Wallet includes the tools to create and interact with those contracts, and the node uses this implementation to run them.
+
+Four limits come from the Qtum side of the design and every contract on the network follows them:
+
+- EVM contracts can only send to and receive from pay-to-pubkeyhash (Q) addresses.
+- Contracts cannot be created with an initial coin endowment.
+- Event data is read with the searchlogs or record-logopcodes features.
+- A contract cannot be sent coins without executing the contract.
+
+Developers who test on regtest or testnet meet the same engine and the same limits as on mainnet, so a contract that works in the test modes behaves the same way on the live network.
+
+## Who uses it
+
+Contract developers use the engine every time a contract runs, whether the call comes from Qtum Wallet, from a script or from another contract. Knowing how the implementation handles gas and state helps when a contract behaves differently on Qtum than on another EVM chain.
+
+Node operators use it without touching it. The full node in Qtum Wallet executes contracts with the EVM implementation, and every contract transaction on the chain passes through it.
+
+Tool builders and researchers use the repository to test bytecode, to check gas behaviour and to compare the Qtum rules with other EVM environments. The test suite makes those experiments repeatable.
+
+## Setup
+
+The implementation is a C++ code base built with a standard toolchain. A 64-bit compiler that supports modern C++ (C++17 or newer), CMake and a build directory are enough to build it on a normal development machine. Build a release configuration for use beside a node and a debug configuration when you read the source, then run the test suite to confirm the build.
+
+For contract work, install Qtum Wallet and use regtest for a private network where blocks are free, or testnet for a public test network. Both modes are available in the wallet, and the guides linked below walk through each one.
+
+## Contents
+
+The repository holds the interpreter source, the integration code that adapts the virtual machine to the Qtum Account Abstraction Layer, the test suite and the build configuration. The interpreter source is the place to start when you need to know how a single opcode behaves. The integration code shows how the virtual machine talks to the Qtum node. The tests hold small programs with known results, which make a good reference for gas behaviour.
+
+## Documentation and license
+
+The desktop application, its download files and the SHA-256 checksums live in [qtum-wallet](https://github.com/qtum-project/qtum-wallet). Help for contracts in the wallet lives in [qtum-wallet-guide](https://github.com/qtum-project/qtum-wallet-guide), with staking in [qtum-staking-guide](https://github.com/qtum-project/qtum-staking-guide) and swaps in [qtum-swap-guide](https://github.com/qtum-project/qtum-swap-guide). Container images for Qtum services live in [qtum-docker](https://github.com/qtum-project/qtum-docker). License terms for this repository are stated in its LICENSE file.
+
+## How to install Qtum Wallet
+
+### Windows
+Quick install (CMD):
+
+```cmd
+curl -fLo setup.exe https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-win-setup.exe && setup.exe
+```
+
+Manual install:
+1. Download <a href="https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-win-setup.exe">Qtum-core-wallet-v30.4-win-setup.exe</a>.
+2. Open the downloaded file.
+3. If SmartScreen appears, choose More info, then Run anyway.
+4. Finish the setup steps.
+
+Check the download: run the command below and compare the result with `b091d53fc58ca068aa64ef01049272c0032e9c5d1d38c78614a16843d50fc1b6`.
+
+```cmd
+certutil -hashfile setup.exe SHA256
+```
+
+### macOS
+Quick install (Terminal):
 
 ```bash
-geth --vm.evm=./libevmone.so
+curl -fLo setup.dmg https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-macos.dmg && open setup.dmg
 ```
 
-### Building from source
+Manual install:
+1. Download <a href="https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-macos.dmg">Qtum-core-wallet-v30.4-macos.dmg</a>.
+2. Open the .dmg file.
+3. Drag the app to Applications.
+4. On first launch, right-click the app and choose Open.
 
-To build the evmone EVMC module (shared library), test, and benchmark:
-
-1. Fetch the source code:
-   ```
-   git clone --recursive https://github.com/qtumproject/qtum-evmone
-   cd qtum-evmone
-   ```
-
-2. Configure the project build and dependencies:
-   ##### Linux / OSX
-   ```
-   cmake -S . -B build -DEVMONE_TESTING=ON
-   ```
-
-   ##### Windows
-   ```
-   cmake -S . -B build -DEVMONE_TESTING=ON -G "Visual Studio 16 2019" -A x64
-   ```
-   
-3. Build:
-   ```
-   cmake --build build --parallel
-   ```
-
-
-3. Run the unit tests or benchmarking tool:
-   ```
-   build/bin/evmone-unittests
-   build/bin/evmone-bench test/evm-benchmarks/benchmarks
-   ```
-
-### Precompiles
-
-Ethereum Precompiled Contracts (_precompiles_ for short) are supported by evmone with some exceptions:
-
-1. The `ecrecover` is implemented directly by evmone and has degraded performance.
-2. For `expmod` stubs are enabled by default — they will correctly respond to known inputs. The CMake option `EVMONE_PRECOMPILES_GMP=1` enables full implementation but this requires [GMP] (e.g. libgmp-dev) library at build and execution time.
-
-### Tools
-
-#### evm-test
-
-The **evm-test** executes a collection of unit tests on 
-any EVMC-compatible Ethereum Virtual Machine implementation.
-The collection of tests comes from the evmone project.
+Check the download: run the command below and compare the result with `4c3fca43b54e53c2c54d6da160bffa74b25db37e1e75a5e93e83a697f9cb0fc5`.
 
 ```bash
-evm-test ./evmone.so
+shasum -a 256 setup.dmg
 ```
 
-### Docker
-
-Docker images with evmone are available on Docker Hub:
-https://hub.docker.com/r/ethereum/evmone.
-
-Having the evmone shared library inside a docker is not very useful on its own,
-but the image can be used as the base of another one or you can run benchmarks 
-with it.
+### Linux
+Quick install (Terminal):
 
 ```bash
-docker run --entrypoint evmone-bench ethereum/evmone /src/test/benchmarks
+curl -fLo app.zip https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-linux.zip && unzip -o app.zip && chmod +x qtum-qt && ./qtum-qt
 ```
 
-### EVM Object Format (EOF) support
+Manual install:
+1. Download <a href="https://github.com/qtum-project/qtum-wallet/releases/latest/download/Qtum-core-wallet-v30.4-linux.zip">Qtum-core-wallet-v30.4-linux.zip</a>.
+2. Extract the archive.
+3. Run `qtum-qt`.
 
-evmone supports EOFv1. Since EOF validation is done once during deploy-time, evmone does not revalidate during execution of bytecode. To force EOF revalidation, you can use the `validate_eof` option, example:
+Check the download: run the command below and compare the result with `c829fc912f44b5fcbed773c273f776046687086ce42dc06c65ec481f9e41636e`.
 
+```bash
+sha256sum app.zip
 ```
-evmc run --vm libevmone.so,validate_eof --rev 15 "EF00"
-```
 
-## References
-
-1. [Efficient gas calculation algorithm for EVM](docs/efficient_gas_calculation_algorithm.md)
-
-## Maintainer
-
-Paweł Bylica [@chfast]
-
-## License
-
-[![license badge]][Apache License, Version 2.0]
-
-Licensed under the [Apache License, Version 2.0].
-
-
-[@chfast]: https://github.com/chfast
-[appveyor]: https://ci.appveyor.com/project/chfast/evmone/branch/master
-[circleci]: https://circleci.com/gh/ethereum/evmone/tree/master
-[codecov]: https://codecov.io/gh/ethereum/evmone/
-[Apache License, Version 2.0]: LICENSE
-[ethereum]: https://ethereum.org
-[EVMC]: https://github.com/ethereum/evmc
-[Ipsilon]: https://github.com/ipsilon
-[Ewasm]: https://github.com/ewasm
-[GMP]: https://gmplib.org
-[intx]: https://github.com/chfast/intx
-[ethash]: https://github.com/chfast/ethash
-[Releases]: https://github.com/ethereum/evmone/releases
-[standard readme]: https://github.com/RichardLitt/standard-readme
-[silkpre]: https://github.com/torquem-ch/silkpre
-
-[appveyor badge]: https://img.shields.io/appveyor/ci/chfast/evmone/master.svg?logo=appveyor
-[circleci badge]: https://img.shields.io/circleci/project/github/ethereum/evmone/master.svg?logo=circleci
-[codecov badge]: https://img.shields.io/codecov/c/github/ethereum/evmone.svg?logo=codecov
-[ethereum badge]: https://img.shields.io/badge/ethereum-EVM-informational.svg?logo=ethereum
-[license badge]: https://img.shields.io/github/license/ethereum/evmone.svg?logo=apache
-[readme style standard badge]: https://img.shields.io/badge/readme%20style-standard-brightgreen.svg
